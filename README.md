@@ -90,6 +90,28 @@ Open `http://localhost:5173` in your browser. The Vite development proxy will fo
 
 ---
 
+## ☁️ Deployment
+
+The project deploys as two services: the React frontend on Vercel and the Flask API on Render.
+
+### 1. Deploy the API to Render
+
+Create a Render Blueprint from this repository and use the included `render.yaml`. It installs `backend/requirements.txt`, runs the Flask app with Gunicorn, and checks `/health`. The trained model file `backend/crop_rf_model.joblib` is included in the repository and is loaded by the API.
+
+### 2. Deploy the frontend to Vercel
+
+Import the same repository into Vercel and set the **Root Directory** to `frontend`. Use the Vite preset, build command `npm run build`, and output directory `dist`.
+
+Set the Vercel environment variable `VITE_API_URL` to the Render service's base URL, without a trailing slash or `/predict`, for example:
+
+```text
+https://your-render-service.onrender.com
+```
+
+Set the Render environment variable `FRONTEND_ORIGINS` to the frontend's exact public origin, for example `https://your-project.vercel.app`. Multiple allowed origins can be comma-separated. Redeploy both services after changing environment variables.
+
+---
+
 ## 🧪 Model Performance
 
 - **Model:** Regularized Random Forest Classifier (`n_estimators=100`, `max_depth=8`)

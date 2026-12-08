@@ -103,6 +103,8 @@ const predictLocally = (temp, precip, humidity) => {
   return 'Maize';
 };
 
+const API_BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, '') || '';
+
 export default function App() {
   // Initial state matched to the reference screenshot
   const [formData, setFormData] = useState({
@@ -152,63 +154,51 @@ export default function App() {
     setWarning(null);
 
     try {
-      // First try relative proxy endpoint
-      let response;
-      try {
-        response = await fetch('/predict', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ temp: t, precip: p, humidity: h })
-        });
-      } catch (proxyErr) {
-        // Fallback to direct ports 5000 or 5005
-        try {
-          response = await fetch('http://127.0.0.1:5000/predict', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ temp: t, precip: p, humidity: h })
-          });
-        } catch (p5000Err) {
-          response = await fetch('http://127.0.0.1:5005/predict', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ temp: t, precip: p, humidity: h })
-          });
-        }
+      const apiUrl = import.meta.env.DEV
+        ? '/predict'
+        : API_BASE_URL
+          ? `${API_BASE_URL}/predict`
+          : null;
+
+      if (!apiUrl) {
+        setError('The prediction API is not configured. Set VITE_API_URL in the deployment settings.');
+        return;
       }
 
-      if (response && response.ok) {
-        const data = await response.json();
-        const cropName = data.recommended_crop || data.recommendation;
-        if (cropName && CROPS_DATA[cropName]) {
-          setCurrentCrop(cropName);
-          if (data.confidence_percent) {
-            setConfidence(data.confidence_percent);
-          }
-          if (data.warning) {
-            setWarning(data.warning);
-          }
-        }
-      } else {
-        // If server returned error, check payload
-        if (response) {
-          const errData = await response.json().catch(() => ({}));
-          if (errData.error) {
-            setError(errData.error);
-            setLoading(false);
-            return;
-          }
-        }
-        // Fallback to local Random Forest rule set
-        const localPred = predictLocally(t, p, h);
-        setCurrentCrop(localPred);
-        setConfidence('95.2');
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ temp: t, precip: p, humidity: h })
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setError(data.error || 'The prediction request failed. Please try again.');
+        return;
+      }
+
+      const cropName = data.recommended_crop || data.recommendation;
+      if (!cropName || !CROPS_DATA[cropName]) {
+        setError('The prediction API returned an unrecognized crop.');
+        return;
+      }
+
+      setCurrentCrop(cropName);
+      if (data.confidence_percent) {
+        setConfidence(data.confidence_percent);
+      }
+      if (data.warning) {
+        setWarning(data.warning);
       }
     } catch (err) {
-      // Fallback local logic for high resilience
-      const localPred = predictLocally(t, p, h);
-      setCurrentCrop(localPred);
-      setConfidence('94.8');
+      if (import.meta.env.DEV) {
+        const localPred = predictLocally(t, p, h);
+        setCurrentCrop(localPred);
+        setConfidence('94.8');
+      } else {
+        console.error('Prediction request failed:', err);
+        setError('Could not reach the prediction API. Please try again later.');
+      }
     } finally {
       setLoading(false);
     }

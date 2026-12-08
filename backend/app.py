@@ -10,7 +10,12 @@ from flask import Flask, request, jsonify, render_template_string
 from flask_cors import CORS
 
 app = Flask(__name__)
-CORS(app)
+allowed_origins = [
+    origin.strip()
+    for origin in os.environ.get('FRONTEND_ORIGINS', 'http://localhost:5173').split(',')
+    if origin.strip()
+]
+CORS(app, origins=allowed_origins)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, 'crop_rf_model.joblib')
